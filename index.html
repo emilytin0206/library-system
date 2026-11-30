@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>館藏借閱系統</title>
+  <meta name="description" content="查詢館藏與登記借書，所有人共用同一份即時資料" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232d5b4f'/%3E%3Crect x='7' y='8' width='5' height='17' fill='%235b84ad'/%3E%3Crect x='13' y='6' width='5' height='19' fill='%23c49a45'/%3E%3Crect x='19' y='9' width='6' height='16' fill='%239c5440'/%3E%3Crect x='5' y='25' width='22' height='2' fill='%236b4a2f'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <a class="skip" href="#catalog">跳到館藏清單</a>
+
+  <header class="masthead">
+    <div class="wrap masthead__inner">
+      <div>
+        <h1 class="masthead__title" id="siteTitle">館藏借閱系統</h1>
+        <p class="masthead__sub" id="siteSub">查詢館藏、登記借書，大家看到的都是同一份即時資料。</p>
+      </div>
+      <div class="masthead__actions">
+        <span class="admin-badge" id="adminBadge" hidden>管理員模式</span>
+        <button class="btn btn--primary" id="openAdd" type="button" hidden>新增書籍</button>
+        <button class="btn btn--ghost" id="adminLogout" type="button" hidden>登出</button>
+      </div>
+    </div>
+
+    <section class="shelf-hero wrap" aria-labelledby="summaryText">
+      <p class="shelf-hero__summary" id="summaryText">正在讀取館藏…</p>
+      <div class="shelf" id="heroShelf"></div>
+      <div class="shelf__board" aria-hidden="true"></div>
+      <ul class="legend" id="legend"></ul>
+      <div class="sync" id="syncBar">
+        <span class="sync__text" id="syncText"></span>
+        <button class="sync__btn" id="refreshBtn" type="button">重新整理</button>
+      </div>
+    </section>
+  </header>
+
+  <div class="demo-banner" id="demoBanner" hidden>
+    <div class="wrap">目前是示範模式，資料只存在這個瀏覽器，管理員密碼是 <b>demo1234</b>。在 config.js 填入 Google 試算表的網址後，所有人就會共用同一份資料。</div>
+  </div>
+
+  <main class="wrap layout">
+    <section class="catalog" id="catalog" aria-labelledby="catalogTitle">
+      <div class="section-head">
+        <h2 id="catalogTitle">館藏查詢</h2>
+        <span class="section-head__count" id="resultCount"></span>
+      </div>
+
+      <div class="toolbar" role="search">
+        <label class="field field--search">
+          <span class="sr-only">搜尋書名</span>
+          <input id="search" type="search" placeholder="輸入書名搜尋" autocomplete="off" />
+        </label>
+        <label class="field">
+          <span class="sr-only">分類</span>
+          <select id="categoryFilter"><option value="all">所有分類</option></select>
+        </label>
+        <label class="field">
+          <span class="sr-only">狀態</span>
+          <select id="statusFilter">
+            <option value="all">所有狀態</option>
+            <option value="available">可借閱</option>
+            <option value="partial">部分借出</option>
+            <option value="out">全部借出</option>
+          </select>
+        </label>
+      </div>
+
+      <ol class="book-list" id="bookList"></ol>
+      <div class="empty" id="emptyState" hidden></div>
+    </section>
+
+    <aside class="side">
+      <!-- 一般使用者：查自己的借閱 -->
+      <section id="mySection" aria-labelledby="myTitle">
+        <div class="section-head"><h2 id="myTitle">我的借閱</h2></div>
+        <form class="lookup" id="myForm" novalidate>
+          <label class="form-row">借書時填的電話
+            <span class="lookup__row">
+              <input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="例如 0912345678" />
+              <button class="btn" type="submit">查詢</button>
+            </span>
+          </label>
+          <p class="form-error" role="alert"></p>
+        </form>
+        <ul class="loan-list" id="myList" hidden></ul>
+        <p class="side__note">還書請把書交給管理員，由管理員辦理歸還。</p>
+      </section>
+
+      <!-- 管理員：所有借閱 -->
+      <section id="adminSection" aria-labelledby="loansTitle" hidden>
+        <div class="section-head">
+          <h2 id="loansTitle">借閱中</h2>
+          <span class="section-head__count" id="loanCount"></span>
+        </div>
+        <input class="loan-filter" id="loanFilter" type="search" placeholder="搜尋借閱人、電話或書名" aria-label="搜尋借閱中" />
+        <ul class="loan-list" id="loanList"></ul>
+        <p class="loans__empty" id="loanEmpty" hidden>目前沒有借出的書。</p>
+        <details class="history">
+          <summary>最近的歸還紀錄</summary>
+          <ul class="loan-list loan-list--history" id="historyList"></ul>
+        </details>
+      </section>
+
+      <div class="side__tools">
+        <button class="link-btn" id="adminLogin" type="button">管理員登入</button>
+        <button class="link-btn link-btn--danger" id="resetData" type="button" hidden>還原示範資料</button>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="wrap footer" id="footerText"></footer>
+
+  <!-- 管理員登入 -->
+  <dialog class="dialog" id="loginDialog" aria-labelledby="loginTitle">
+    <form id="loginForm" class="dialog__body" novalidate>
+      <h3 id="loginTitle">管理員登入</h3>
+      <p class="dialog__hint">登入後可以新增、修改、刪除書籍，並辦理歸還。關閉瀏覽器後會自動登出。</p>
+      <label class="form-row">管理員密碼
+        <input name="password" type="password" autocomplete="current-password" required />
+      </label>
+      <p class="form-error" role="alert"></p>
+      <div class="dialog__actions">
+        <button class="btn" type="button" data-close>取消</button>
+        <button class="btn btn--primary" type="submit">登入</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 新增書籍 -->
+  <dialog class="dialog" id="addDialog" aria-labelledby="addTitle">
+    <form id="addForm" class="dialog__body" novalidate>
+      <h3 id="addTitle">新增書籍</h3>
+      <p class="dialog__hint">書名跟現有的書完全相同時，會直接增加那本書的冊數。</p>
+      <label class="form-row">書名
+        <input name="bookTitle" required maxlength="80" list="titleList" autocomplete="off" />
+        <datalist id="titleList"></datalist>
+      </label>
+      <div class="form-grid">
+        <label class="form-row">分類
+          <input name="category" required maxlength="20" list="categoryList" autocomplete="off" />
+        </label>
+        <label class="form-row">冊數
+          <input name="copies" type="number" min="1" max="9999" value="1" required />
+        </label>
+      </div>
+      <datalist id="categoryList"></datalist>
+      <p class="dialog__hint">分類可以從清單選，也可以直接輸入新的分類名稱。</p>
+      <p class="form-error" role="alert"></p>
+      <div class="dialog__actions">
+        <button class="btn" type="button" data-close>取消</button>
+        <button class="btn btn--primary" type="submit">新增書籍</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 修改書籍 -->
+  <dialog class="dialog" id="editDialog" aria-labelledby="editTitle">
+    <form id="editForm" class="dialog__body" novalidate>
+      <h3 id="editTitle">修改書籍</h3>
+      <label class="form-row">書名
+        <input name="bookTitle" required maxlength="80" autocomplete="off" />
+      </label>
+      <div class="form-grid">
+        <label class="form-row">分類
+          <input name="category" required maxlength="20" list="categoryList" autocomplete="off" />
+        </label>
+        <label class="form-row">總冊數
+          <input name="total" type="number" min="0" max="9999" required />
+        </label>
+      </div>
+      <p class="dialog__hint" id="editHint"></p>
+      <p class="form-error" role="alert"></p>
+      <div class="dialog__actions">
+        <button class="btn" type="button" data-close>取消</button>
+        <button class="btn btn--primary" type="submit">儲存修改</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 借閱 -->
+  <dialog class="dialog" id="borrowDialog" aria-labelledby="borrowTitle">
+    <form id="borrowForm" class="dialog__body" novalidate>
+      <h3 id="borrowTitle">借閱</h3>
+      <p class="dialog__book" id="borrowBook"></p>
+      <label class="form-row">借閱人姓名
+        <input name="borrower" required maxlength="30" autocomplete="name" />
+      </label>
+      <label class="form-row">電話
+        <input name="phone" type="tel" required maxlength="20" autocomplete="tel" inputmode="tel" placeholder="例如 0912345678" />
+      </label>
+      <div class="form-grid">
+        <label class="form-row">借閱數量
+          <input name="qty" type="number" min="1" value="1" required />
+        </label>
+        <label class="form-row">借閱天數
+          <select name="days"></select>
+        </label>
+      </div>
+      <p class="dialog__hint" id="qtyHint"></p>
+      <label class="check">
+        <input type="checkbox" name="remember" checked />
+        在這台裝置記住我的姓名和電話
+      </label>
+      <p class="dialog__hint">電話只有管理員看得到，用來聯絡還書。</p>
+      <p class="form-error" role="alert"></p>
+      <div class="dialog__actions">
+        <button class="btn" type="button" data-close>取消</button>
+        <button class="btn btn--primary" type="submit">確認借閱</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 歸還（管理員） -->
+  <dialog class="dialog" id="returnDialog" aria-labelledby="returnTitle">
+    <form id="returnForm" class="dialog__body" novalidate>
+      <h3 id="returnTitle">辦理歸還</h3>
+      <p class="dialog__book" id="returnBook"></p>
+      <fieldset class="choices" id="returnChoices">
+        <legend>選擇要歸還的借閱</legend>
+      </fieldset>
+      <label class="form-row form-row--narrow">歸還數量
+        <input name="qty" type="number" min="1" value="1" required />
+      </label>
+      <p class="form-error" role="alert"></p>
+      <div class="dialog__actions">
+        <button class="btn" type="button" data-close>取消</button>
+        <button class="btn btn--primary" type="submit">確認歸還</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 刪除確認 -->
+  <dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle">
+    <form id="confirmForm" class="dialog__body" novalidate>
+      <h3 id="confirmTitle">刪除書籍</h3>
+      <p id="confirmMessage"></p>
+      <p class="form-error" role="alert"></p>
+      <div class="dialog__actions">
+        <button class="btn" type="button" data-close>取消</button>
+        <button class="btn btn--danger" type="submit" id="confirmBtn">刪除書籍</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
